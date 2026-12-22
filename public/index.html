@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#192b4b">
 <title>Margus Yahtzee</title>
-<link rel="stylesheet" href="/style.css?v=dice-lounge">
+<link rel="stylesheet" href="/style.css?v=compact-board">
 </head>
 <body>
 <header class="header">
@@ -32,16 +32,14 @@
   </section>
 </main>
 <main id="game" class="game" hidden>
-  <div class="game-top">
-    <div class="round"><span>Round</span><strong id="round">1 / 13</strong><div id="roundTrack" class="round-track" aria-hidden="true"></div></div>
-    <div id="totals" class="totals" aria-label="Running scores"></div>
-    <button id="showResults" class="quiet" hidden>Results</button>
-  </div>
   <div class="game-board">
     <section class="panel play">
       <div class="playtop" id="playtop">
         <div><span class="eyebrow" id="turnHeading">Now playing</span><h2 id="turn">Brad's turn</h2></div>
-        <div class="rolls" id="rolls" aria-label="Rolls used"></div>
+        <div class="turn-controls">
+          <div class="round"><span>Round</span><strong id="round">1 / 13</strong><div id="roundTrack" class="round-track" aria-hidden="true"></div></div>
+          <div class="rolls" id="rolls" aria-label="Rolls used"></div>
+        </div>
       </div>
       <div class="dice-tray" id="tray">
         <div class="felt"><div class="dice" id="dice"></div></div>
@@ -56,7 +54,7 @@
       </section>
     </section>
     <section class="panel scorepanel">
-      <div class="scorehead"><h2>Scorecard</h2><p id="scoreHelp">Choose a highlighted score on your turn.</p></div>
+      <div class="scorehead"><h2>Scorecard</h2><p id="scoreHelp">Choose a highlighted score on your turn.</p><button id="showResults" class="quiet" hidden>Results</button></div>
       <div class="tablebox"><table class="scoretable" aria-label="All three players’ scorecards"><thead><tr><th>Category</th><th id="head-Brad" class="player-col brad">Brad</th><th id="head-Jarrett" class="player-col jarrett">Jarrett</th><th id="head-Quinn" class="player-col quinn">Quinn</th></tr></thead><tbody id="scorebody"></tbody></table></div>
     </section>
   </div>
@@ -76,6 +74,6 @@
 <div id="toast" role="alert" hidden></div>
 <audio id="theme" src="/media/theme.mp3" preload="metadata"></audio>
 <script src="/socket.io/socket.io.js"></script>
-<script src="/app.js?v=dice-lounge"></script>
+<script src="/app.js?v=compact-board"></script>
 </body>
 </html>

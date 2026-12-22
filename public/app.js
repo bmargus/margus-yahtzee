@@ -122,7 +122,6 @@ function renderLobby(){
 function renderGame(){
   const n=active(),can=mine()&&!busy(),scores=state.scores,finished=state.finished;
   $('round').textContent=state.round+' / 13';$('roundTrack').innerHTML=Array.from({length:13},(_,i)=>'<i class="'+(i<(finished?13:state.round-1)?'filled':'')+'"></i>').join('');
-  $('totals').innerHTML=PEOPLE.map(p=>'<div class="total-card '+cls(p)+(!finished&&p===n?' active':'')+'"><div class="total-name">'+p+'<small>'+(p===me?'You':state.online[p]?'Connected':'Offline')+'</small></div><strong>'+total(p)+'</strong></div>').join('');
   $('playtop').className='playtop '+cls(n);$('turnHeading').textContent=finished?'Game complete':n===me?'You’re up!':'Now playing';$('turn').textContent=finished?'Final scores':n+"'s turn";
   $('rolls').innerHTML=[1,2,3].map(i=>'<span class="roll-dot '+(i<=state.rolls?'used':i===state.rolls+1?'next':'')+'">'+i+'</span>').join('');
   const canHold=can&&state.rolls>0&&state.rolls<3;
@@ -134,7 +133,7 @@ function renderGame(){
   $('event').className='event'+(special?' special':'');const r=state.lastScored;$('event').textContent=special||(state.finished?'Game complete!':r?r.player+' scored '+r.points+(r.bonus?' + '+r.bonus+' bonus':'')+' in '+LABEL[r.category]+'.':state.lastEvent);
   $('bonusBars').innerHTML=PEOPLE.map(p=>'<div class="bonus-line '+cls(p)+(state.upper[p]>=63?' earned':'')+'"><strong>'+p+'</strong><div class="bonus-meter" role="progressbar" aria-label="'+p+' upper-section bonus" aria-valuemin="0" aria-valuemax="63" aria-valuenow="'+Math.min(63,state.upper[p])+'"><i style="width:'+Math.min(100,state.upper[p]/63*100)+'%"></i></div><span>'+(state.upper[p]>=63?'✓ +35':state.upper[p]+' / 63')+'</span></div>').join('');
   $('scoreHelp').textContent=finished?'Final scores':mine()&&state.rolls>0?'Click a highlighted score to bank it.':'Highlighted scores appear after your roll.';
-  PEOPLE.forEach(p=>$('head-'+p).className='player-col '+cls(p)+(!finished&&p===n?' active-col':''));
+  PEOPLE.forEach(p=>{const h=$('head-'+p);h.className='player-col '+cls(p)+(!finished&&p===n?' active-col':'');h.textContent=p;h.title=state.online[p]?(p===me?'You':'Connected'):'Offline';if(!finished&&!state.online[p]){const tag=document.createElement('small');tag.className='seat-offline';tag.textContent='Offline';h.append(tag)}});
   function row(label,values,kind='summary'){return '<tr class="'+kind+'"><th scope="row">'+label+'</th>'+PEOPLE.map(p=>'<td class="player-col '+cls(p)+(p===n&&!finished?' active-col':'')+'">'+values(p)+'</td>').join('')+'</tr>'}
   function section(name,lower=false){return '<tr class="section'+(lower?' lower':'')+'"><th colspan="4">'+name+'</th></tr>'}
   function category(c){return row(LABEL[c],p=>scores[p][c]!==null?'<span class="value">'+scores[p][c]+'</span>':p===me&&allowed(c)?'<button class="scorebtn '+(points(c)===0?'zero':'')+'" data-category="'+c+'" '+(can?'':'disabled')+' aria-label="Score '+points(c)+' in '+LABEL[c]+'">'+points(c)+'</button>':'<span class="dash">—</span>','category')}
