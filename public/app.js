@@ -84,10 +84,30 @@ function five(dice){return dice.every(v=>v===dice[0])}
 function allowed(cat){if(!mine()||state.rolls===0||state.scores[me][cat]!==null)return false;const s=state.scores[me],d=state.dice;if(!five(d)||s.yahtzee!==50)return true;const match=UPPER[d[0]-1];if(s[match]===null)return cat===match;if(LOWER.some(c=>s[c]===null))return LOWER.includes(cat);return true}
 function points(cat){if(five(state.dice)&&state.scores[me].yahtzee===50&&['fullHouse','smallStraight','largeStraight'].includes(cat))return {fullHouse:25,smallStraight:30,largeStraight:40}[cat];return calcScore(cat,state.dice)}
 function specialEvent(msg){special=msg;clearTimeout(specialTimer);specialTimer=setTimeout(()=>{special='';render()},4300);render()}
-function celebrate(title,sub,kind='yahtzee'){
-  clearTimeout(celebrateTimer);$('celebrationText').textContent=title;$('celebrationSub').textContent=sub;$('celebration').hidden=false;
+function fireworks(){
+  const palette=['#ffce61','#ff6e83','#69bafa','#97efae','#e2a6ff','#fff2ca'];
+  const bursts=[[15,23,0],[85,25,.22],[28,70,.48],[72,72,.7],[50,12,1.05],[11,62,1.35],[89,59,1.55],[33,32,1.9],[67,33,2.1]];
+  const scale=Math.min(1,innerWidth/700,innerHeight/550);
+  return bursts.map(([x,y,delay],index)=>{
+    let sparks='';
+    for(let i=0;i<28;i++){
+      const angle=i/28*Math.PI*2+Math.random()*.12;
+      const r=(80+Math.random()*110)*scale;
+      const shade=palette[(index+Math.floor(i/14))%palette.length];
+      sparks+='<i class="firework-star" style="--x:'+x+'%;--y:'+y+'%;--c:'+shade+';--delay:'+delay+'s;--dx:'+Math.cos(angle)*r+'px;--dy:'+Math.sin(angle)*r+'px;--angle:'+angle+'rad"></i>';
+    }
+    return sparks;
+  }).join('');
+}
+function celebrate(title,sub,kind='bonus'){
+  const big=kind==='yahtzee';
+  // Don't let a quick score erase the five-of-a-kind fireworks.
+  if(kind==='bonus'&&!$('celebration').hidden&&$('celebration').classList.contains('jackpot')){
+    $('celebrationSub').textContent=sub;return;
+  }
+  clearTimeout(celebrateTimer);$('celebrationText').textContent=title;$('celebrationSub').textContent=sub;$('celebration').hidden=false;$('celebration').classList.toggle('jackpot',big);$('confetti').classList.toggle('fireworks',big);
   let html='';for(let i=0;i<64;i++){let a=Math.random()*Math.PI*2,r=100+Math.random()*350;html+='<i class="spark" style="--x:'+ (25+Math.random()*50)+'%;--y:'+(20+Math.random()*25)+'%;--c:'+['#ffcf59','#fff4c9','#f9a72d','#43ad76','#5ca6ef','#ef5275'][i%6]+';--delay:'+Math.random()*.3+'s;--dx:'+Math.cos(a)*r+'px;--dy:'+Math.sin(a)*r+'px"></i>'}
-  $('confetti').innerHTML=html;sfx(kind);celebrateTimer=setTimeout(()=>{$('celebration').hidden=true;$('confetti').replaceChildren()},kind==='win'?3500:2300)
+  $('confetti').innerHTML=big?fireworks():html;sfx(kind==='bonus'?'yahtzee':kind);celebrateTimer=setTimeout(()=>{$('celebration').hidden=true;$('confetti').replaceChildren();$('confetti').classList.remove('fireworks')},big?4200:kind==='win'?3500:2300)
 }
 function scheduleIdle(){
   const key=joined&&socket.connected&&state?.started&&!state.finished&&PEOPLE.every(n=>state.online[n])?state.gameNumber+':'+state.revision:'';
@@ -96,12 +116,12 @@ function scheduleIdle(){
 }
 socket.on('state',s=>{
   const prev=state,same=prev&&prev.gameNumber===s.gameNumber,changed=same&&s.revision!==prev.revision;state=s;
-  if(!same){showScore=false;rollingUntil=0;special='';clearTimeout(rollTimer);clearTimeout(specialTimer);$('celebration').hidden=true;$('confetti').replaceChildren()}
+  if(!same){showScore=false;rollingUntil=0;special='';clearTimeout(rollTimer);clearTimeout(specialTimer);clearTimeout(celebrateTimer);$('celebration').hidden=true;$('celebration').classList.remove('jackpot');$('confetti').classList.remove('fireworks');$('confetti').replaceChildren()}
   if(changed){
     special='';
     if(s.turn===prev.turn&&s.rolls>prev.rolls&&!s.finished){
       rollingUntil=Date.now()+570;sfx('roll');clearTimeout(rollTimer);const number=s.gameNumber,rev=s.revision;
-      rollTimer=setTimeout(()=>{rollingUntil=0;render();if(state.gameNumber===number&&state.revision===rev&&five(s.dice))celebrate('YAHTZEE!',active()+' rolled five of a kind!')},570)
+      rollTimer=setTimeout(()=>{rollingUntil=0;render();if(state.gameNumber===number&&state.revision===rev&&five(s.dice))celebrate('YAHTZEE!',s.players[s.turn]+' rolled five of a kind!','yahtzee')},570)
     }else if(s.lastScored&&s.records?.length>prev.records?.length){
       const r=s.lastScored,n=r.player;
       if(s.finished){let top=Math.max(...PEOPLE.map(total)),w=PEOPLE.filter(n=>total(n)===top);celebrate(w.length>1?'A tie!':w[0]+' wins!',top+' points','win');showScore=false}
@@ -122,7 +142,11 @@ function renderLobby(){
 function renderGame(){
   const n=active(),can=mine()&&!busy(),scores=state.scores,finished=state.finished;
   $('round').textContent=state.round+' / 13';$('roundTrack').innerHTML=Array.from({length:13},(_,i)=>'<i class="'+(i<(finished?13:state.round-1)?'filled':'')+'"></i>').join('');
-  $('playtop').className='playtop '+cls(n);$('turnHeading').textContent=finished?'Game complete':n===me?'You’re up!':'Now playing';$('turn').textContent=finished?'Final scores':n+"'s turn";
+  const remaining=PEOPLE.reduce((sum,p)=>sum+CATS.filter(c=>scores[p][c]===null).length,0);
+  const finalRound=!finished&&state.round===13, lastTurn=finalRound&&remaining===1;
+  $('playtop').className='playtop '+cls(n)+(finalRound?' final-round':'')+(lastTurn?' last-turn':'');
+  $('roundLabel').textContent=finalRound?'Final':'Round';
+  $('turnHeading').textContent=finished?'Game complete':lastTurn?'LAST TURN OF THE GAME!':finalRound?'FINAL TURN!':n===me?'You’re up!':'Now playing';$('turn').textContent=finished?'Final scores':n+"'s turn";
   $('rolls').innerHTML=[1,2,3].map(i=>'<span class="roll-dot '+(i<=state.rolls?'used':i===state.rolls+1?'next':'')+'">'+i+'</span>').join('');
   const canHold=can&&state.rolls>0&&state.rolls<3;
   $('dice').innerHTML=state.dice.map((v,i)=>'<div class="die-wrap"><button type="button" data-die="'+i+'" class="die '+(state.held[i]?'held':'')+(state.rolls===0?' idle':'')+(rollingUntil>Date.now()&&!state.held[i]?' rolling':'')+'" style="--i:'+i+'" '+(!canHold?'disabled':'')+' aria-label="Die '+(i+1)+': '+(state.rolls===0?'not rolled':v)+(state.held[i]?', held':'')+'" aria-pressed="'+state.held[i]+'">'+Array.from({length:9},(_,j)=>PIPS[v].includes(j)&&state.rolls>0?'<span class="dot"></span>':'<span></span>').join('')+'</button><span class="hold-label">'+(state.held[i]?'HELD':'&nbsp;')+'</span></div>').join('');

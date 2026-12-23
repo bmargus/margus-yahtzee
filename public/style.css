@@ -23,3 +23,20 @@ dialog{border:1px solid #d5dce7;border-radius:18px;max-width:470px;color:var(--i
 @media (min-width:951px) and (max-width:1180px){.turn-controls{width:106px;gap:5px;justify-content:center}.round{padding:5px 7px;min-width:92px}.roll-dot{width:24px;height:24px}}
 @media (max-width:520px){.turn-controls{gap:5px}.round{min-width:87px;padding:5px 7px}.roll-dot{width:23px;height:23px}.playtop h2{font-size:22px}.scoretable tbody th{white-space:normal}.scoretable th:first-child,.scoretable td:first-child{width:37%}}
 @media (max-width:375px){.turn-controls{width:98px;justify-content:center}}
+
+/* A full-screen, non-blocking five-of-a-kind celebration. */
+.celebration.jackpot{top:24%;width:min(720px,92vw);padding:clamp(19px,4vw,42px) 16px;border:4px solid #ffce61;border-radius:24px;background:radial-gradient(ellipse at 50% 0,#45326e,#172b4d 76%);box-shadow:0 0 36px #ffce6188,0 15px 55px #0009}
+.jackpot .celebration-text{font-size:clamp(44px,10vw,110px);color:#ffdf81;text-shadow:0 3px 0 #a76a18,0 0 28px #ffbd4588;letter-spacing:-.055em}
+.jackpot .celebration-sub{font-size:clamp(17px,3vw,28px);margin-top:10px}
+.confetti.fireworks{background:radial-gradient(ellipse at center,#15244136,#14274780);animation:firework-backdrop 4.2s ease-out both}
+.firework-star{position:absolute;left:var(--x);top:var(--y);width:6px;height:6px;border-radius:50%;background:var(--c);box-shadow:0 0 9px 2px var(--c);color:var(--c);animation:firework-burst 1.8s cubic-bezier(.13,.66,.22,1) var(--delay) both}
+.firework-star::after{content:"";position:absolute;width:26px;height:2px;background:linear-gradient(to right,transparent,var(--c));right:3px;top:2px;transform-origin:right center;transform:rotate(var(--angle))}
+@keyframes firework-burst{0%{opacity:0;transform:translate(0,0) scale(.15)}10%{opacity:1}65%{opacity:1}100%{opacity:0;transform:translate(var(--dx),calc(var(--dy) + 28px)) scale(.5)}}
+@keyframes firework-backdrop{0%{opacity:0}12%,75%{opacity:1}100%{opacity:0}}
+.playtop.final-round{border-color:#c48819;border-left-color:#c48819;box-shadow:inset 0 0 0 2px #e9bd57;background:linear-gradient(110deg,#fff0c0,var(--seat-tint))}
+.final-round .eyebrow{display:block;font-size:clamp(13px,1.45vw,20px);font-weight:950;color:#8d3e16;line-height:1.1;margin-bottom:3px;letter-spacing:.025em}
+.final-round .round{background:#9b3926;color:#fff8e0;box-shadow:0 0 0 2px #e6b34d}
+.final-round .round span{color:#fff5da;font-weight:850}
+.last-turn .eyebrow{color:#9b302d}
+@media(max-width:520px){.celebration.jackpot{top:22%}.final-round .eyebrow{font-size:12px}.final-round .round{padding:5px 6px}}
+@media(prefers-reduced-motion:reduce){.confetti.fireworks{display:none}.celebration.jackpot{animation:none}}

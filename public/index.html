@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#192b4b">
 <title>Margus Yahtzee</title>
-<link rel="stylesheet" href="/style.css?v=compact-board">
+<link rel="stylesheet" href="/style.css?v=final-fireworks">
 </head>
 <body>
 <header class="header">
@@ -37,7 +37,7 @@
       <div class="playtop" id="playtop">
         <div><span class="eyebrow" id="turnHeading">Now playing</span><h2 id="turn">Brad's turn</h2></div>
         <div class="turn-controls">
-          <div class="round"><span>Round</span><strong id="round">1 / 13</strong><div id="roundTrack" class="round-track" aria-hidden="true"></div></div>
+          <div class="round"><span id="roundLabel">Round</span><strong id="round">1 / 13</strong><div id="roundTrack" class="round-track" aria-hidden="true"></div></div>
           <div class="rolls" id="rolls" aria-label="Rolls used"></div>
         </div>
       </div>
@@ -74,6 +74,6 @@
 <div id="toast" role="alert" hidden></div>
 <audio id="theme" src="/media/theme.mp3" preload="metadata"></audio>
 <script src="/socket.io/socket.io.js"></script>
-<script src="/app.js?v=compact-board"></script>
+<script src="/app.js?v=final-fireworks"></script>
 </body>
 </html>
