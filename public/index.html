@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#192b4b">
 <title>Margus Yahtzee</title>
-<link rel="stylesheet" href="/style.css?v=final-fireworks">
+<link rel="stylesheet" href="/style.css?v=two-three-players">
 </head>
 <body>
 <header class="header">
@@ -15,6 +15,7 @@
     <span id="connection" class="connection">Connecting…</span>
     <button id="sound" class="quiet" type="button" aria-pressed="true">♪ Sound on</button>
     <button id="rules" class="quiet" type="button">Rules</button>
+    <button id="leaveSeat" class="quiet" type="button" hidden>Leave seat</button>
     <button id="endCurrent" class="quiet danger" type="button" hidden>End game</button>
   </div>
 </header>
@@ -24,7 +25,7 @@
     <div class="lobby-picker">
       <h2>Choose your player</h2><p id="lobbyCount" class="connection-count">Connecting to the table…</p>
       <div id="choices" class="namechoices" aria-label="Choose your player"></div>
-      <p id="waitText" role="status">Everyone picks his own name.</p>
+      <p id="waitText" role="status">Two or three players can play.</p>
       <button id="start" class="primary start" hidden>Start game</button>
       <p id="joinError" class="notice" role="alert" hidden></p>
       <button id="themePlay" class="theme-button" type="button">♪ Play opening theme</button>
@@ -55,7 +56,7 @@
     </section>
     <section class="panel scorepanel">
       <div class="scorehead"><h2>Scorecard</h2><p id="scoreHelp">Choose a highlighted score on your turn.</p><button id="showResults" class="quiet" hidden>Results</button></div>
-      <div class="tablebox"><table class="scoretable" aria-label="All three players’ scorecards"><thead><tr><th>Category</th><th id="head-Brad" class="player-col brad">Brad</th><th id="head-Jarrett" class="player-col jarrett">Jarrett</th><th id="head-Quinn" class="player-col quinn">Quinn</th></tr></thead><tbody id="scorebody"></tbody></table></div>
+      <div class="tablebox"><table id="scoreTable" class="scoretable" aria-label="Players’ scorecards"><thead><tr id="scoreHeads"><th>Category</th></tr></thead><tbody id="scorebody"></tbody></table></div>
     </section>
   </div>
 </main>
@@ -74,6 +75,6 @@
 <div id="toast" role="alert" hidden></div>
 <audio id="theme" src="/media/theme.mp3" preload="metadata"></audio>
 <script src="/socket.io/socket.io.js"></script>
-<script src="/app.js?v=final-fireworks"></script>
+<script src="/app.js?v=two-three-players"></script>
 </body>
 </html>

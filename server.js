@@ -12,18 +12,22 @@ const PEOPLE = ['Brad','Jarrett','Quinn'];
 const CATEGORIES = ['ones','twos','threes','fours','fives','sixes','threeKind','fourKind','fullHouse','smallStraight','largeStraight','yahtzee','chance'];
 const FILE = path.join(__dirname,'game-data.json');
 const blank = () => Object.fromEntries(CATEGORIES.map(c=>[c,null]));
-const makeGame = () => ({ started:false, records:[], trend:[{round:0,totals:Object.fromEntries(PEOPLE.map(n=>[n,0]))}], scores:Object.fromEntries(PEOPLE.map(n=>[n,blank()])), turn:0, dice:[1,2,3,4,5], held:[false,false,false,false,false], rolls:0, finished:false, lastEvent:'Welcome to Margus Yahtzee.', lastScored:null, gameNumber:1, revision:0 });
+const makeGame = (players=PEOPLE) => ({ started:false, players:[...players], records:[], trend:[{round:0,totals:Object.fromEntries(players.map(n=>[n,0]))}], scores:Object.fromEntries(players.map(n=>[n,blank()])), turn:0, dice:[1,2,3,4,5], held:[false,false,false,false,false], rolls:0, finished:false, lastEvent:'Welcome to Margus Yahtzee.', lastScored:null, gameNumber:1, revision:0 });
 let db = {game:makeGame(), history:[]};
 try { const saved=JSON.parse(fs.readFileSync(FILE,'utf8')); if(saved && saved.game && saved.game.scores && saved.history) db=saved; } catch {}
-// Preserve the current game across upgrades; historical roll details were not previously recorded.
+// Older saved games always had all three participants. Preserve their scores, turn and history.
+if(!Array.isArray(db.game.players))db.game.players=[...PEOPLE];
 if(!Array.isArray(db.game.records))db.game.records=[];
 if(!Array.isArray(db.game.trend)){
-  const fresh=PEOPLE.every(n=>CATEGORIES.every(c=>db.game.scores[n][c]===null));
-  db.game.trend=fresh?[{round:0,totals:Object.fromEntries(PEOPLE.map(n=>[n,0]))}]:[];
+  const fresh=db.game.players.every(n=>CATEGORIES.every(c=>db.game.scores[n][c]===null));
+  db.game.trend=fresh?[{round:0,totals:Object.fromEntries(db.game.players.map(n=>[n,0]))}]:[];
 }
 const sessions = new Map(); // token -> player; reconnection tokens held in client localStorage
 const connected = new Map(); // socket.id -> player
 const online = () => Object.fromEntries(PEOPLE.map(n=>[n,[...connected.values()].includes(n)]));
+const connectedPlayers=()=>PEOPLE.filter(n=>online()[n]);
+const allPlayingConnected=()=>db.game.players.every(n=>online()[n]);
+const host=()=>db.game.players.find(n=>online()[n]);
 function persist(){try{fs.writeFileSync(FILE,JSON.stringify(db,null,2));}catch(e){console.warn('Persistence unavailable:',e.message);}}
 function subtotal(s){return ['ones','twos','threes','fours','fives','sixes'].reduce((t,c)=>t+(s[c]||0),0);}
 function upperBonus(s){return subtotal(s)>=63?35:0;}
@@ -40,18 +44,18 @@ function score(cat,dice){const count=[0,0,0,0,0,0,0]; dice.forEach(x=>count[x]++
   return 0;
 }
 function completed(s){return CATEGORIES.filter(c=>s[c]!==null).length;}
-function hasStarted(g){return g.started===true||g.rolls>0||PEOPLE.some(n=>completed(g.scores[n])>0);}
+function hasStarted(g){return g.started===true||g.rolls>0||g.players.some(n=>completed(g.scores[n])>0);}
 function fullTotal(g,n){return total(g.scores[n])+(g.yahtzeeBonuses?.[n]||0);}
 function captureRound(g){
-  const rounds=PEOPLE.map(n=>completed(g.scores[n]));
+  const rounds=g.players.map(n=>completed(g.scores[n]));
   if(rounds.every(x=>x===rounds[0])&&rounds[0]>0&&g.trend.at(-1)?.round!==rounds[0]){
-    g.trend.push({round:rounds[0],totals:Object.fromEntries(PEOPLE.map(n=>[n,fullTotal(g,n)]))});
+    g.trend.push({round:rounds[0],totals:Object.fromEntries(g.players.map(n=>[n,fullTotal(g,n)]))});
   }
 }
-function view(){return {...db.game, started:hasStarted(db.game), round:Math.min(13,Math.floor(PEOPLE.reduce((a,n)=>a+completed(db.game.scores[n]),0)/3)+1), online:online(), history:db.history.slice(-15), players:PEOPLE, totals:Object.fromEntries(PEOPLE.map(n=>[n,total(db.game.scores[n])])), upper:Object.fromEntries(PEOPLE.map(n=>[n,subtotal(db.game.scores[n])])), bonuses:Object.fromEntries(PEOPLE.map(n=>[n,upperBonus(db.game.scores[n])]))};}
+function view(){const g=db.game,players=g.players;return {...g, started:hasStarted(g), round:Math.min(13,Math.floor(players.reduce((a,n)=>a+completed(g.scores[n]),0)/players.length)+1), online:online(), host:host(), history:db.history.slice(-15), totals:Object.fromEntries(players.map(n=>[n,fullTotal(g,n)])), upper:Object.fromEntries(players.map(n=>[n,subtotal(g.scores[n])])), bonuses:Object.fromEntries(players.map(n=>[n,upperBonus(g.scores[n])]))};}
 function send(){io.emit('state',view());}
 function ack(cb,ok,message,extra={}){if(typeof cb==='function')cb({ok,message,...extra});}
-function validTurn(socket,cb){const who=connected.get(socket.id);if(!who){ack(cb,false,'Choose your player name first.');return null;}if(db.game.finished){ack(cb,false,'The game is finished.');return null;}if(PEOPLE[db.game.turn]!==who){ack(cb,false,`It is ${PEOPLE[db.game.turn]}'s turn.`);return null;}return who;}
+function validTurn(socket,cb){const who=connected.get(socket.id),g=db.game;if(!who){ack(cb,false,'Choose your player name first.');return null;}if(g.finished){ack(cb,false,'The game is finished.');return null;}if(!hasStarted(g)){ack(cb,false,'Start the game from the lobby first.');return null;}if(!g.players.includes(who)){ack(cb,false,'You can join the next game.');return null;}if(!allPlayingConnected()){ack(cb,false,'Waiting for participating players to reconnect.');return null;}if(g.players[g.turn]!==who){ack(cb,false,`It is ${g.players[g.turn]}'s turn.`);return null;}return who;}
 function bump(){db.game.revision++;persist();send();}
 app.use(express.static(path.join(__dirname,'public')));
 app.get('/health',(_req,res)=>res.json({ok:true}));
@@ -59,6 +63,7 @@ io.on('connection',socket=>{
  socket.emit('state',view());
  socket.on('join',({name,token}={},cb)=>{
    if(!PEOPLE.includes(name)){ack(cb,false,'Choose Brad, Jarrett, or Quinn.');return;}
+   if(connected.has(socket.id)&&connected.get(socket.id)!==name){ack(cb,false,'Leave your current seat first.');return;}
    const current=[...connected.entries()].find(([id,n])=>n===name && id!==socket.id);
    // A player may reclaim a disconnected seat with their token; never displace an active socket.
    if(current){ack(cb,false,`${name} is already connected on another device.`);return;}
@@ -68,15 +73,23 @@ io.on('connection',socket=>{
    connected.set(socket.id,name);socket.data.player=name;
    ack(cb,true,`Welcome, ${name}!`,{token:newToken,name});send();
  });
- socket.on('startGame',(_payload,cb)=>{
+ socket.on('leaveSeat',(_payload,cb)=>{
+   const who=connected.get(socket.id);
+   if(hasStarted(db.game)&&!db.game.finished&&db.game.players.includes(who)){ack(cb,false,'Your game is in progress.');return;}
+   connected.delete(socket.id);delete socket.data.player;ack(cb,true,'Seat released.');send();
+ });
+ socket.on('startGame',({players:requested}={},cb)=>{
    if(!connected.get(socket.id)){ack(cb,false,'Choose your name first.');return;}
    if(hasStarted(db.game)||db.game.finished){ack(cb,false,'The game is already underway.');return;}
-   if(!PEOPLE.every(n=>online()[n])){ack(cb,false,'Waiting for all three players.');return;}
-   db.game.started=true;db.game.lastEvent='The game is underway. Brad rolls first.';bump();ack(cb,true,'Game started!');
+   const players=connectedPlayers();
+   if(players.length<2){ack(cb,false,'Waiting for at least two players.');return;}
+   if(!Array.isArray(requested)||requested.length!==players.length||players.some((n,i)=>requested[i]!==n)){ack(cb,false,'The connected players changed. Check the lobby and try again.');return;}
+   const {gameNumber,revision}=db.game;
+   db.game=makeGame(players);db.game.gameNumber=gameNumber;db.game.revision=revision;
+   db.game.started=true;db.game.lastEvent=`The game is underway. ${players[0]} rolls first.`;bump();ack(cb,true,'Game started!');
  });
  socket.on('roll',(_payload,cb)=>{
    const who=validTurn(socket,cb);if(!who)return;
-   if(!hasStarted(db.game)&&!PEOPLE.every(n=>online()[n])){ack(cb,false,'Waiting for all three players.');return;}
    if(db.game.rolls>=3){ack(cb,false,'You have already rolled three times. Choose a score.');return;}
    if(db.game.rolls>0&&db.game.held.every(Boolean)){ack(cb,false,'All dice are held. Release at least one die.');return;}
    db.game.started=true;
@@ -119,21 +132,21 @@ io.on('connection',socket=>{
    db.game.records.push({player:who,round:completed(s),category,points,bonus:extraYahtzee?100:0,rolls:db.game.rolls,rolledYahtzee:isY});
    captureRound(db.game);
    db.game.lastEvent=`${who} scored ${points}${extraYahtzee?' + 100 bonus':''} in ${category}.`;
-   const complete=PEOPLE.every(n=>CATEGORIES.every(c=>db.game.scores[n][c]!==null));
+   const complete=db.game.players.every(n=>CATEGORIES.every(c=>db.game.scores[n][c]!==null));
    if(complete){db.game.finished=true;db.game.lastEvent='Game complete!';
-      const final=PEOPLE.map(n=>({name:n,score:fullTotal(db.game,n)})).sort((a,b)=>b.score-a.score);
+      const final=db.game.players.map(n=>({name:n,score:fullTotal(db.game,n)})).sort((a,b)=>b.score-a.score);
       db.history.push({date:new Date().toISOString(),gameNumber:db.game.gameNumber,results:final});
-   } else {db.game.turn=(db.game.turn+1)%3;}
+   } else {db.game.turn=(db.game.turn+1)%db.game.players.length;}
    db.game.rolls=0;db.game.held=[false,false,false,false,false];db.game.dice=[1,2,3,4,5];
    bump();ack(cb,true,'Score saved.');
  });
  socket.on('endGame',(_payload,cb)=>{
    const who=connected.get(socket.id);
-   if(who!=='Brad'){ack(cb,false,'Only Brad can end the current game.');return;}
+   if(!who||who!==host()||!hasStarted(db.game)){ack(cb,false,`Only ${host()||'a connected participant'} can end the current game.`);return;}
    if(db.game.finished){ack(cb,false,'The game is already complete. Use Play Again.');return;}
    const num=db.game.gameNumber+1;
    db.game=makeGame();db.game.gameNumber=num;
-   db.game.lastEvent=`Brad ended the previous game. Game ${num} is ready.`;
+   db.game.lastEvent=`${who} ended the previous game. Game ${num} is ready.`;
    bump();ack(cb,true,'Fresh game ready.');
  });
  socket.on('newGame',(_payload,cb)=>{
@@ -143,7 +156,4 @@ io.on('connection',socket=>{
  });
  socket.on('disconnect',()=>{connected.delete(socket.id);send();});
 });
-// Add Yahtzee bonus points to displayed totals.
-const oldView=view;
-view=function(){const v=oldView();for(const n of PEOPLE)v.totals[n]=fullTotal(db.game,n);return v;};
 server.listen(process.env.PORT||3000,()=>console.log(`Margus Yahtzee listening on ${process.env.PORT||3000}`));

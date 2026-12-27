@@ -11,8 +11,11 @@ let state=null,me=localStorage.getItem('myName'), token=localStorage.getItem('my
 let soundOn=localStorage.getItem('yahtzeeSound')!=='off',ctx,master,voiceBuffers={},voiceLoading=false,themeGame=null,themeStarted=false,fadeTimer;
 const theme=$('theme');
 function active(){return state?.players[state.turn]}
+function participants(){return state?.players||PEOPLE}
+function seated(){return PEOPLE.filter(n=>state?.online[n])}
+function allPlayingConnected(){return participants().every(n=>state?.online[n])}
 function total(n){return state.totals[n]||0}
-function mine(){return joined&&socket.connected&&state?.started&&!state.finished&&active()===me}
+function mine(){return joined&&socket.connected&&state?.started&&!state.finished&&allPlayingConnected()&&active()===me}
 function busy(){return pending||Date.now()<rollingUntil}
 function toast(msg){$('toast').textContent=msg;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3500)}
 function lobby(){return state&&!state.started&&!state.finished}
@@ -110,7 +113,7 @@ function celebrate(title,sub,kind='bonus'){
   $('confetti').innerHTML=big?fireworks():html;sfx(kind==='bonus'?'yahtzee':kind);celebrateTimer=setTimeout(()=>{$('celebration').hidden=true;$('confetti').replaceChildren();$('confetti').classList.remove('fireworks')},big?4200:kind==='win'?3500:2300)
 }
 function scheduleIdle(){
-  const key=joined&&socket.connected&&state?.started&&!state.finished&&PEOPLE.every(n=>state.online[n])?state.gameNumber+':'+state.revision:'';
+  const key=joined&&socket.connected&&state?.started&&!state.finished&&participants().includes(me)&&allPlayingConnected()?state.gameNumber+':'+state.revision:'';
   if(key===lastIdleKey)return;clearTimeout(idleTimer);stopVoice();lastIdleKey=key;if(!key)return;
   idleTimer=setTimeout(()=>{if(lastIdleKey!==key)return;let n=active();specialEvent(n+', we’re waiting for you to take your turn!');speak(n)},30000)
 }
@@ -124,7 +127,7 @@ socket.on('state',s=>{
       rollTimer=setTimeout(()=>{rollingUntil=0;render();if(state.gameNumber===number&&state.revision===rev&&five(s.dice))celebrate('YAHTZEE!',s.players[s.turn]+' rolled five of a kind!','yahtzee')},570)
     }else if(s.lastScored&&s.records?.length>prev.records?.length){
       const r=s.lastScored,n=r.player;
-      if(s.finished){let top=Math.max(...PEOPLE.map(total)),w=PEOPLE.filter(n=>total(n)===top);celebrate(w.length>1?'A tie!':w[0]+' wins!',top+' points','win');showScore=false}
+      if(s.finished){let top=Math.max(...s.players.map(total)),w=s.players.filter(n=>total(n)===top);celebrate(w.length>1?'A tie!':w[0]+' wins!',top+' points','win');showScore=false}
       else if(r.bonus){celebrate('+100!',n+' earned a Yahtzee bonus!')}
       else if(prev.upper[n]<63&&s.upper[n]>=63){celebrate('+35 points!',n+' earned the upper-section bonus!')}
       else{if(prev.upper[n]<54&&s.upper[n]>=54&&s.upper[n]<63){specialEvent(n+' is just '+(63-s.upper[n])+' points from the upper bonus!');sfx('alert')}else sfx('score')}
@@ -133,60 +136,65 @@ socket.on('state',s=>{
   syncTheme();render();scheduleIdle()
 });
 function renderLobby(){
-  const taken=state?PEOPLE.filter(n=>state.online[n]).length:0;
-  $('lobbyCount').textContent=state?taken+' of 3 players connected':'Connecting to the table…';
+  const ready=seated(),taken=ready.length,ongoing=state&&(state.started||state.finished);
+  $('lobbyCount').textContent=state?(ongoing?'Game '+state.gameNumber+' • '+state.players.join(' & '):taken+' of 3 players connected'):'Connecting to the table…';
   $('choices').innerHTML=PEOPLE.map(n=>'<button class="namechoice '+cls(n)+(joined&&me===n?' selected':'')+'" data-name="'+n+'" '+((!state||!socket.connected||pending||joined||state.online[n])?'disabled':'')+'><span class="initial">'+n[0]+'</span><strong>'+n+'</strong><small>'+(joined&&me===n?'YOU':state?.online[n]?'CONNECTED':'CHOOSE')+'</small></button>').join('');
-  $('waitText').textContent=joined?(taken===3?'Everyone is here. Ready to roll?':'You’re in! Waiting for the other players.'):'Everyone picks his own name.';
-  $('start').hidden=!(joined&&lobby()&&taken===3);$('start').disabled=busy();updateThemeButton()
+  $('waitText').textContent=ongoing?'Choose your name to reconnect or watch the current game.':!joined?'Each player picks his own name. Two or three can play.':taken===3?'Everyone is here. Ready to roll?':taken===2?ready.join(' and ')+' are ready. Start now, or wait for the third player.':'You’re in! Waiting for one or two more players.';
+  $('start').hidden=!(joined&&lobby()&&taken>=2);$('start').textContent='Start '+taken+'-player game';$('start').disabled=busy();updateThemeButton()
 }
 function renderGame(){
-  const n=active(),can=mine()&&!busy(),scores=state.scores,finished=state.finished;
+  const n=active(),players=participants(),can=mine()&&!busy(),scores=state.scores,finished=state.finished;
+  const missing=players.filter(p=>!state.online[p]),watching=!players.includes(me);
   $('round').textContent=state.round+' / 13';$('roundTrack').innerHTML=Array.from({length:13},(_,i)=>'<i class="'+(i<(finished?13:state.round-1)?'filled':'')+'"></i>').join('');
-  const remaining=PEOPLE.reduce((sum,p)=>sum+CATS.filter(c=>scores[p][c]===null).length,0);
+  const remaining=players.reduce((sum,p)=>sum+CATS.filter(c=>scores[p][c]===null).length,0);
   const finalRound=!finished&&state.round===13, lastTurn=finalRound&&remaining===1;
   $('playtop').className='playtop '+cls(n)+(finalRound?' final-round':'')+(lastTurn?' last-turn':'');
   $('roundLabel').textContent=finalRound?'Final':'Round';
-  $('turnHeading').textContent=finished?'Game complete':lastTurn?'LAST TURN OF THE GAME!':finalRound?'FINAL TURN!':n===me?'You’re up!':'Now playing';$('turn').textContent=finished?'Final scores':n+"'s turn";
+  $('turnHeading').textContent=finished?'Game complete':lastTurn?'LAST TURN OF THE GAME!':finalRound?'FINAL TURN!':missing.length?'Game paused':n===me?'You’re up!':'Now playing';$('turn').textContent=finished?'Final scores':n+"'s turn";
   $('rolls').innerHTML=[1,2,3].map(i=>'<span class="roll-dot '+(i<=state.rolls?'used':i===state.rolls+1?'next':'')+'">'+i+'</span>').join('');
   const canHold=can&&state.rolls>0&&state.rolls<3;
   $('dice').innerHTML=state.dice.map((v,i)=>'<div class="die-wrap"><button type="button" data-die="'+i+'" class="die '+(state.held[i]?'held':'')+(state.rolls===0?' idle':'')+(rollingUntil>Date.now()&&!state.held[i]?' rolling':'')+'" style="--i:'+i+'" '+(!canHold?'disabled':'')+' aria-label="Die '+(i+1)+': '+(state.rolls===0?'not rolled':v)+(state.held[i]?', held':'')+'" aria-pressed="'+state.held[i]+'">'+Array.from({length:9},(_,j)=>PIPS[v].includes(j)&&state.rolls>0?'<span class="dot"></span>':'<span></span>').join('')+'</button><span class="hold-label">'+(state.held[i]?'HELD':'&nbsp;')+'</span></div>').join('');
   $('trayLabel').textContent=state.rolls===0?'Roll all five dice':state.held.filter(Boolean).length+' of 5 dice held';
-  $('hint').textContent=finished?'All 13 rounds complete.':!mine()?'Waiting for '+n+' to play.':busy()?'Rolling…':state.rolls===0?'Roll the dice to begin your turn.':state.rolls===3?'Choose a score to finish your turn.':'Hold any dice, roll again, or choose a score.';
+  $('hint').textContent=finished?'All 13 rounds complete.':missing.length?'Waiting for '+missing.join(' and ')+' to reconnect.':watching?'You’re watching. Join the next game.':!mine()?'Waiting for '+n+' to play.':busy()?'Rolling…':state.rolls===0?'Roll the dice to begin your turn.':state.rolls===3?'Choose a score to finish your turn.':'Hold any dice, roll again, or choose a score.';
   $('roll').disabled=!can||state.rolls>=3||(state.rolls>0&&state.held.every(Boolean));$('roll').textContent=state.rolls===0?'Roll dice':state.rolls===3?'No rolls left':'Roll again ('+(3-state.rolls)+' left)';
   $('clear').disabled=!canHold||!state.held.some(Boolean);
   $('event').className='event'+(special?' special':'');const r=state.lastScored;$('event').textContent=special||(state.finished?'Game complete!':r?r.player+' scored '+r.points+(r.bonus?' + '+r.bonus+' bonus':'')+' in '+LABEL[r.category]+'.':state.lastEvent);
-  $('bonusBars').innerHTML=PEOPLE.map(p=>'<div class="bonus-line '+cls(p)+(state.upper[p]>=63?' earned':'')+'"><strong>'+p+'</strong><div class="bonus-meter" role="progressbar" aria-label="'+p+' upper-section bonus" aria-valuemin="0" aria-valuemax="63" aria-valuenow="'+Math.min(63,state.upper[p])+'"><i style="width:'+Math.min(100,state.upper[p]/63*100)+'%"></i></div><span>'+(state.upper[p]>=63?'✓ +35':state.upper[p]+' / 63')+'</span></div>').join('');
+  $('bonusBars').innerHTML=players.map(p=>'<div class="bonus-line '+cls(p)+(state.upper[p]>=63?' earned':'')+'"><strong>'+p+'</strong><div class="bonus-meter" role="progressbar" aria-label="'+p+' upper-section bonus" aria-valuemin="0" aria-valuemax="63" aria-valuenow="'+Math.min(63,state.upper[p])+'"><i style="width:'+Math.min(100,state.upper[p]/63*100)+'%"></i></div><span>'+(state.upper[p]>=63?'✓ +35':state.upper[p]+' / 63')+'</span></div>').join('');
   $('scoreHelp').textContent=finished?'Final scores':mine()&&state.rolls>0?'Click a highlighted score to bank it.':'Highlighted scores appear after your roll.';
-  PEOPLE.forEach(p=>{const h=$('head-'+p);h.className='player-col '+cls(p)+(!finished&&p===n?' active-col':'');h.textContent=p;h.title=state.online[p]?(p===me?'You':'Connected'):'Offline';if(!finished&&!state.online[p]){const tag=document.createElement('small');tag.className='seat-offline';tag.textContent='Offline';h.append(tag)}});
-  function row(label,values,kind='summary'){return '<tr class="'+kind+'"><th scope="row">'+label+'</th>'+PEOPLE.map(p=>'<td class="player-col '+cls(p)+(p===n&&!finished?' active-col':'')+'">'+values(p)+'</td>').join('')+'</tr>'}
-  function section(name,lower=false){return '<tr class="section'+(lower?' lower':'')+'"><th colspan="4">'+name+'</th></tr>'}
+  $('scoreTable').classList.toggle('two-player',players.length===2);
+  $('scoreHeads').innerHTML='<th>Category</th>'+players.map(p=>'<th id="head-'+p+'" class="player-col '+cls(p)+'">'+p+'</th>').join('');
+  players.forEach(p=>{const h=$('head-'+p);h.className='player-col '+cls(p)+(!finished&&p===n?' active-col':'');h.textContent=p;h.title=state.online[p]?(p===me?'You':'Connected'):'Offline';if(!finished&&!state.online[p]){const tag=document.createElement('small');tag.className='seat-offline';tag.textContent='Offline';h.append(tag)}});
+  function row(label,values,kind='summary'){return '<tr class="'+kind+'"><th scope="row">'+label+'</th>'+players.map(p=>'<td class="player-col '+cls(p)+(p===n&&!finished?' active-col':'')+'">'+values(p)+'</td>').join('')+'</tr>'}
+  function section(name,lower=false){return '<tr class="section'+(lower?' lower':'')+'"><th colspan="'+(players.length+1)+'">'+name+'</th></tr>'}
   function category(c){return row(LABEL[c],p=>scores[p][c]!==null?'<span class="value">'+scores[p][c]+'</span>':p===me&&allowed(c)?'<button class="scorebtn '+(points(c)===0?'zero':'')+'" data-category="'+c+'" '+(can?'':'disabled')+' aria-label="Score '+points(c)+' in '+LABEL[c]+'">'+points(c)+'</button>':'<span class="dash">—</span>','category')}
   $('scorebody').innerHTML=section('Upper section')+UPPER.map(category).join('')+row('Upper subtotal',p=>state.upper[p])+row('Upper bonus',p=>state.bonuses[p]?'<span class="bonus-achieved">+35</span>':'—')+section('Lower section',true)+LOWER.map(category).join('')+row('Yahtzee bonuses',p=>state.yahtzeeBonuses?.[p]||'—')+row('TOTAL',p=>total(p),'grand');
   $('showResults').hidden=!finished
 }
 function renderResults(){
-  const ranked=[...PEOPLE].sort((a,b)=>total(b)-total(a)),top=total(ranked[0]),w=ranked.filter(n=>total(n)===top);
+  const players=participants(),ranked=[...players].sort((a,b)=>total(b)-total(a)),top=total(ranked[0]),w=ranked.filter(n=>total(n)===top);
   $('winner').textContent=w.length===1?w[0]+' wins!':'It’s a tie!';$('winSubtitle').textContent=w.length===1?top+' points'+(total(ranked[1])===top?'':' • '+(top-total(ranked[1]))+' point winning margin'):w.join(' & ')+' • '+top+' points each';
+  $('endScores').classList.toggle('two-player',players.length===2);
   $('endScores').innerHTML=ranked.map(n=>'<div class="end-card '+cls(n)+(w.includes(n)?' winning':'')+'">'+n+'<strong>'+total(n)+'</strong></div>').join('');
   const records=state.records||[],trend=state.trend||[];
-  const high=Math.max(100,Math.ceil(Math.max(...PEOPLE.map(total),...trend.flatMap(r=>PEOPLE.map(n=>r.totals[n])))/100)*100);
+  const high=Math.max(100,Math.ceil(Math.max(...players.map(total),...trend.flatMap(r=>players.map(n=>r.totals[n])))/100)*100);
   if(trend.length>=2){
     const X=r=>49+r*50,Y=v=>240-v/high*205;
     let svg='<svg viewBox="0 0 725 270" role="img" aria-label="Cumulative scores after each completed round">';
     for(let i=0;i<=4;i++){const y=Y(i*high/4);svg+='<line x1="49" x2="699" y1="'+y+'" y2="'+y+'" stroke="#dde3ec"/><text x="40" y="'+(y+4)+'" text-anchor="end" font-size="11" fill="#53627b">'+Math.round(i*high/4)+'</text>'}
     for(let i=0;i<=13;i++)svg+='<text x="'+X(i)+'" y="257" text-anchor="middle" font-size="11" fill="#53627b">'+i+'</text>';
-    PEOPLE.forEach(n=>{svg+='<polyline fill="none" stroke="'+color[n]+'" stroke-width="3.5" stroke-linejoin="round" points="'+trend.map(r=>X(r.round)+','+Y(r.totals[n])).join(' ')+'"/>'+trend.map(r=>'<circle cx="'+X(r.round)+'" cy="'+Y(r.totals[n])+'" r="3" fill="'+color[n]+'"><title>'+n+', round '+r.round+': '+r.totals[n]+'</title></circle>').join('')});svg+='</svg><div class="legend">'+PEOPLE.map(n=>'<span class="'+cls(n)+'"><i></i>'+n+'</span>').join('')+'</div>';$('trendChart').innerHTML=svg
+    players.forEach(n=>{svg+='<polyline fill="none" stroke="'+color[n]+'" stroke-width="3.5" stroke-linejoin="round" points="'+trend.map(r=>X(r.round)+','+Y(r.totals[n])).join(' ')+'"/>'+trend.map(r=>'<circle cx="'+X(r.round)+'" cy="'+Y(r.totals[n])+'" r="3" fill="'+color[n]+'"><title>'+n+', round '+r.round+': '+r.totals[n]+'</title></circle>').join('')});svg+='</svg><div class="legend">'+players.map(n=>'<span class="'+cls(n)+'"><i></i>'+n+'</span>').join('')+'</div>';$('trendChart').innerHTML=svg
   }else $('trendChart').textContent='Score progression is unavailable for this game.';
   $('trendNote').textContent=trend.length<14?'Only rounds recorded by this version are shown.':'Cumulative points, including earned bonuses, after every completed round.';
   const rows=[['Upper subtotal',n=>state.upper[n]],['Upper bonus',n=>state.bonuses[n]],['Extra Yahtzee points',n=>state.yahtzeeBonuses?.[n]||0],['Zero-point categories',n=>CATS.filter(c=>state.scores[n][c]===0).length],['Best category score',n=>Math.max(...CATS.map(c=>state.scores[n][c]||0))],['Five-of-a-kind turns',n=>records.some(r=>r.player===n)?records.filter(r=>r.player===n&&r.rolledYahtzee).length:'—'],['Average rolls per turn',n=>{const r=records.filter(r=>r.player===n);return r.length?(r.reduce((a,x)=>a+x.rolls,0)/r.length).toFixed(2):'—'}],['Scored after one roll',n=>records.some(r=>r.player===n)?records.filter(r=>r.player===n&&r.rolls===1).length:'—']];
-  $('stats').innerHTML='<table class="stats-table"><thead><tr><th>Statistic</th>'+PEOPLE.map(n=>'<th class="'+cls(n)+'" style="color:'+color[n]+'">'+n+'</th>').join('')+'</tr></thead><tbody>'+rows.map(([label,f])=>'<tr><th scope="row">'+label+'</th>'+PEOPLE.map(n=>'<td class="'+cls(n)+'">'+f(n)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
-  $('statsNote').textContent=records.length<39?'Roll-based statistics cover only the turns recorded by this version.':'';$('newGame').disabled=pending||!joined||!socket.connected
+  $('stats').innerHTML='<table class="stats-table"><thead><tr><th>Statistic</th>'+players.map(n=>'<th class="'+cls(n)+'" style="color:'+color[n]+'">'+n+'</th>').join('')+'</tr></thead><tbody>'+rows.map(([label,f])=>'<tr><th scope="row">'+label+'</th>'+players.map(n=>'<td class="'+cls(n)+'">'+f(n)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+  $('statsNote').textContent=records.length<13*players.length?'Roll-based statistics cover only the turns recorded by this version.':'';$('newGame').disabled=pending||!joined||!socket.connected
 }
 function render(){
   $('connection').textContent=socket.connected?'● Connected':'○ Connecting…';$('connection').classList.toggle('offline',!socket.connected);
-  $('identity').hidden=!joined;$('identity').textContent=joined?'Playing as '+me:'';$('identity').className='identity-small '+(joined?cls(me):'');
-  const board=joined&&state&&(state.started||state.finished);
-  $('endCurrent').hidden=!(board&&me==='Brad'&&!state.finished);
+  const board=joined&&state&&(state.started||state.finished),watching=board&&!participants().includes(me);
+  $('identity').hidden=!joined;$('identity').textContent=joined?(watching?'Watching as ':'Playing as ')+me:'';$('identity').className='identity-small '+(joined?cls(me):'');
+  $('endCurrent').hidden=!(board&&state.host===me&&!state.finished);
+  $('leaveSeat').hidden=!(joined&&state&&(!board||watching||state.finished));$('leaveSeat').disabled=busy();
   $('lobby').hidden=!!board;$('game').hidden=!board||(state.finished&&!showScore);$('results').hidden=!board||!state.finished||showScore;
   if(!board)renderLobby();else if(state.finished&&!showScore)renderResults();else renderGame();
   updateThemeButton()
@@ -194,7 +202,8 @@ function render(){
 $('choices').addEventListener('click',e=>{let b=e.target.closest('[data-name]');if(b)join(b.dataset.name)});
 $('dice').addEventListener('click',e=>{let b=e.target.closest('[data-die]');if(b&&!busy())call('hold',{index:Number(b.dataset.die)})});
 $('scorebody').addEventListener('click',e=>{let b=e.target.closest('[data-category]');if(b&&!busy()&&allowed(b.dataset.category))call('score',{category:b.dataset.category})});
-$('start').onclick=()=>call('startGame');
+$('start').onclick=()=>call('startGame',{players:seated()});
+$('leaveSeat').onclick=()=>call('leaveSeat',{},()=>{joined=false;me=null;token=null;localStorage.removeItem('myName');localStorage.removeItem('myToken');scheduleIdle()});
 $('roll').onclick=()=>{if(!busy()&&mine())call('roll')};
 $('clear').onclick=()=>{if(!busy()&&mine())call('releaseAll')};
 $('newGame').onclick=()=>call('newGame');

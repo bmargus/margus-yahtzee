@@ -40,3 +40,7 @@ dialog{border:1px solid #d5dce7;border-radius:18px;max-width:470px;color:var(--i
 .last-turn .eyebrow{color:#9b302d}
 @media(max-width:520px){.celebration.jackpot{top:22%}.final-round .eyebrow{font-size:12px}.final-round .round{padding:5px 6px}}
 @media(prefers-reduced-motion:reduce){.confetti.fireworks{display:none}.celebration.jackpot{animation:none}}
+
+/* Let the two participating scorecards and result cards share the available width. */
+.scoretable.two-player th:not(:first-child),.scoretable.two-player td:not(:first-child){width:31.5%}
+.end-scores.two-player{grid-template-columns:repeat(2,minmax(0,1fr));max-width:520px}
